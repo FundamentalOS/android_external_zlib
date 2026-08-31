@@ -181,11 +181,85 @@ cc_defaults {
     },
 }
 
+cc_defaults {
+    name: "libzng_defaults",
+    defaults: ["bug_24465209_workaround"],
+
+    cflags: [
+        "-O3",
+        "-Wall",
+        "-Wno-unused-parameter",
+        "-Wno-unused-function",
+        "-Wno-unused-variable",
+        "-DZLIB_COMPAT",
+        "-DWITH_GZFILEOP",
+        "-DWITH_OPTIM",
+        "-DWITH_ALL_FALLBACKS",
+        "-D_LARGEFILE64_SOURCE=1",
+        "-D__USE_LARGEFILE64",
+        "-DHAVE_ATTRIBUTE_ALIGNED",
+        "-DHAVE_BUILTIN_ASSUME_ALIGNED",
+        "-DHAVE_BUILTIN_CTZ",
+        "-DHAVE_BUILTIN_CTZLL",
+        "-DHAVE_VISIBILITY_HIDDEN",
+        "-DHAVE_VISIBILITY_INTERNAL",
+    ],
+    stl: "none",
+    // zlib-ng internal headers (zbuild.h etc.) for compiling its own sources.
+    include_dirs: ["external/zlib-ng/android_generated", "external/zlib-ng"],
+    // Public compat zlib.h/zconf.h, re-exported to libz consumers.
+    header_libs: ["libz_ng_headers"],
+    export_header_lib_headers: ["libz_ng_headers"],
+
+    host_supported: true,
+    native_bridge_supported: true,
+    vendor_available: true,
+    product_available: true,
+    ramdisk_available: true,
+    vendor_ramdisk_available: true,
+    recovery_available: true,
+
+    arch: {
+        arm64: {
+            cflags: [
+                "-DARM_FEATURES",
+                "-DARM_NEON",
+                "-DARM_NEON_HASLD4",
+                "-DARM_CRC32",
+                "-DARM_CRC32_INTRIN",
+                "-DHAVE_ARM_ACLE_H",
+            ],
+        },
+    },
+    target: {
+        linux: {
+            cflags: [
+                "-DHAVE_LINUX_AUXVEC_H",
+                "-DHAVE_SYS_AUXV_H",
+            ],
+        },
+        windows: {
+            enabled: true,
+        },
+        linux_bionic: {
+            enabled: true,
+        },
+    },
+}
+
 cc_library {
     name: "libz",
-    defaults: ["libz_defaults"],
+    defaults: ["libzng_defaults"],
 
-    srcs: libz_srcs,
+    // Implementation is zlib-ng (compat), compiled directly so libz keeps a
+    // complete source-based ABI dump. libz_stable below stays on Chromium zlib
+    // to preserve OTA compressed-byte compatibility.
+    srcs: [":libz_ng_common_srcs"],
+    arch: {
+        arm64: {
+            srcs: [":libz_ng_arm64_srcs"],
+        },
+    },
 
     unique_host_soname: true,
     static_ndk_lib: true,
