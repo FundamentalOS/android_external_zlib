@@ -196,6 +196,9 @@ cc_defaults {
         "-Wno-unused-function",
         "-Wno-unused-variable",
         "-DZLIB_COMPAT",
+        // Match the zlib.h Android shipped before zlib-ng: z_const is const
+        // inside the library, so z_stream/in_func keep their const ABI shape.
+        "-DZLIB_CONST",
         "-DWITH_GZFILEOP",
         "-DWITH_OPTIM",
         "-DWITH_ALL_FALLBACKS",
