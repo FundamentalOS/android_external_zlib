@@ -40,12 +40,12 @@ cflags_lp64 = [
 cflags_arm = [
     // Even the NDK dropped non-neon support in r24.
     "-DADLER32_SIMD_NEON",
+    "-DDEFLATE_SLIDE_HASH_NEON",
+    "-DINFLATE_CHUNK_SIMD_NEON",
     // HWCAP_CRC32 is checked at runtime, so it's okay to enable crc32
     // acceleration for both 64-bit and 32-bit (which may be armv7, at
     // least for NDK users).
     "-DCRC32_ARMV8_CRC32",
-    // TODO: DINFLATE_CHUNK_SIMD_NEON causes `atest org.apache.harmony.tests.java.util.zip.DeflaterTest` failures.
-    // "-DINFLATE_CHUNK_SIMD_NEON",
 ]
 cflags_arm64 = cflags_arm + cflags_lp64
 
@@ -60,12 +60,12 @@ cflags_x86 = [
     // Android's x86 and x86-64 ABIs both include SSE2 and SSSE3.
     // The host doesn't (as of 2025), but this is guarded by a CPUID check.
     "-DADLER32_SIMD_SSSE3",
+    "-DDEFLATE_SLIDE_HASH_SSE2",
+    "-DINFLATE_CHUNK_SIMD_SSE2",
     // SSE4.2 is only in the x86-64 device ABI,
     // and PCLMUL isn't guaranteed anywhere,
     // but again this is guarded by a CPUID check.
     "-DCRC32_SIMD_SSE42_PCLMUL",
-    // TODO: DINFLATE_CHUNK_SIMD_SSE2 causes `atest org.apache.harmony.tests.java.util.zip.DeflaterTest` failures.
-    // "-DINFLATE_CHUNK_SIMD_SSE2",
 ]
 cflags_x86_64 = cflags_x86 + cflags_lp64
 
@@ -84,17 +84,12 @@ libz_srcs = [
     "gzwrite.c",
     "infback.c",
     "inffast.c",
-    "inflate.c",
     "inftrees.c",
     "trees.c",
     "uncompr.c",
     "zutil.c",
-
-    // Not-yet-enabled optimizations.
-    // See https://chromium-review.googlesource.com/749732.
-    // TODO: causes `atest org.apache.harmony.tests.java.util.zip.DeflaterTest` failures.
-    //    "contrib/optimizations/inffast_chunk.c",
-    //    "contrib/optimizations/inflate.c",
+    "contrib/optimizations/inffast_chunk.c",
+    "contrib/optimizations/inflate.c",
 ]
 
 cc_defaults {
@@ -257,6 +252,7 @@ cc_defaults {
 cc_library {
     name: "libz",
     defaults: ["libzng_defaults"],
+    ota_recovery_ramdisk_available: true,
 
     // Implementation is zlib-ng (compat), compiled directly so libz keeps a
     // complete source-based ABI dump. libz_stable below stays on Chromium zlib
@@ -330,12 +326,20 @@ cc_library {
         "//bootable/deprecated-ota/tests",
         "//bootable/deprecated-ota/updater",
     ],
+
     // We only use the shared flags here; the whole point is that this
     // library behaves the same on all different architectures.
     cflags: cflags_shared,
+
+    // Similarly, we don't want optimizations.
+    exclude_srcs: [
+        "contrib/optimizations/inffast_chunk.c",
+        "contrib/optimizations/inflate.c",
+    ],
+    srcs: libz_srcs + ["inflate.c"],
+
     stl: "none",
     export_include_dirs: ["."],
-    srcs: libz_srcs,
     host_supported: true,
     vendor_available: true,
     recovery_available: true,
@@ -445,7 +449,6 @@ genrule {
     name: "libc_musl_sysroot_zlib_headers",
     visibility: ["//external/musl"],
     srcs: [
-        "LICENSE",
         "zconf.h",
         "zlib.h",
     ],
@@ -454,17 +457,17 @@ genrule {
         "soong_zip",
         "zip2zip",
     ],
-    cmd: "$(location soong_zip) -o $(genDir)/sysroot.zip -symlinks=false" +
-        // NOTICE
-        " -j -f $(location LICENSE) " +
+    cmd: "$(location soong_zip) -o $(out) -symlinks=false" +
         // headers
         " -j -P include " +
         "  -f $(location zconf.h) " +
-        "  -f $(location zlib.h) " +
-        " && " +
-        "$(location zip2zip) -i $(genDir)/sysroot.zip -o $(out) " +
-        " include/**/*:include " +
-        " LICENSE:NOTICE.zlib",
+        "  -f $(location zlib.h)",
+}
+
+filegroup {
+    name: "libc_musl_sysroot_zlib_notice",
+    visibility: ["//external/musl"],
+    srcs: ["LICENSE"],
 }
 
 cc_defaults {
